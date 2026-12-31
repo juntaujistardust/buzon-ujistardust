@@ -329,6 +329,12 @@
               <div id="lista-areas-otros" class="options-grid"></div>
               <p class="field-error" data-error="areasOtros" aria-live="polite"></p>
             </fieldset>
+
+            <div id="bloque-otra-area-otros" class="field-group nested-field" data-field="otraAreaOtros" hidden>
+              <label class="field-label" for="otra-area-otros">Especifica qué otro departamento o área está relacionado<span class="req" aria-hidden="true">*</span></label>
+              <input id="otra-area-otros" name="otraAreaOtros" type="text" placeholder="Indica el departamento o área..." maxlength="300">
+              <p class="field-error" data-error="otraAreaOtros" aria-live="polite"></p>
+            </div>
           </section>
 
           <!-- 4. Campo condicional de autor -->
@@ -443,7 +449,7 @@
                 </button>
               </div>
               <p class="ref-box-note">
-                Solo con esta clave podrás usar <em>«Responder o actualizar envío»</em> o subir un archivo corregido. Es privada y no podemos recuperarla si la pierdes, así que cópiala o descarga el justificante.
+                <strong>Guárdala en privado:</strong> no se envía por correo ni podemos recuperarla si la pierdes. Solo con esta clave podrás usar <em>«Responder o actualizar envío»</em> o subir un archivo corregido.
               </p>
               <div id="copy-key-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></div>
             </div>
@@ -452,8 +458,8 @@
           <!-- Descarga híbrida de justificante -->
           <div id="bloque-justificante" class="receipt-actions-box" hidden>
             <p class="receipt-title">Guarda una copia de tu envío</p>
-            <p id="receipt-subtitle" class="receipt-subtitle">
-              El PDF incluye el resumen de tu envío, el código de seguimiento y la clave privada.
+            <p class="receipt-subtitle">
+              Se genera localmente en tu navegador (sin guardar copias extra en Drive ni tu correo de Google). Incluye tus códigos y la huella verificable del archivo adjunto.
             </p>
             <div class="receipt-buttons">
               <button id="btn-descargar-pdf" type="button" class="btn-primary btn-compact">
