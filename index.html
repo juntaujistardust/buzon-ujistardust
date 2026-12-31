@@ -30,7 +30,7 @@
       </div>
       <h1>Buzón de sugerencias y quejas</h1>
       <p class="subtitle">
-        ¿Tienes alguna idea, propuesta o algo que creas que podemos mejorar en el equipo? Cuéntanoslo por aquí, con tu nombre o de forma anónima (sin necesidad de iniciar sesión).
+        ¿Tienes alguna idea, propuesta o algo que creas que podemos mejorar en el equipo? Cuéntanoslo por aquí, con tu nombre o de forma anónima (tu identidad nunca se vincula a tus respuestas en la hoja).
       </p>
 
       <!-- Navegación entre Enviar y Seguimiento -->
@@ -132,7 +132,7 @@
           <div class="field-group" data-field="significadoCohete">
             <label class="field-label" for="significado-cohete">Significado o por qué encaja</label>
             <p class="help-text">
-              Si prefieres presentar una propuesta más elaborada (por ejemplo, con soporte visual, diseño de parche, paleta de colores, referencias gráficas o una presentación), puedes dejar este campo vacío y subir el archivo abajo (o añadir un enlace externo).
+              Si prefieres presentar una propuesta más elaborada (por ejemplo, con soporte visual, diseño de parche, paleta de colores, referencias gráficas o una presentación), puedes dejar este campo vacío y subir el archivo abajo (o añadir un enlace externo). Al menos una de las dos opciones es obligatoria.
             </p>
             <textarea id="significado-cohete" name="significadoCohete" rows="4" placeholder="Explica aquí..." maxlength="5000"></textarea>
             <p class="field-error" data-error="significadoCohete" aria-live="polite"></p>
@@ -190,9 +190,9 @@
           </div>
 
           <div class="field-group" data-field="encajeEmpresa">
-            <label class="field-label" for="encaje-empresa">Por qué encaja con el proyecto<span class="req" aria-hidden="true">*</span></label>
+            <label class="field-label" for="encaje-empresa">Por qué encaja con el proyecto</label>
             <p class="help-text">
-              Si tienes una propuesta más elaborada o material de apoyo (soporte visual, dossier, presentación, capturas de su web o catálogo, estimación de lo que podrían aportar o borrador de correo), puedes resumirlo aquí y subir el archivo abajo (o añadir un enlace externo).
+              Si tienes una propuesta más elaborada o material de apoyo (soporte visual, dossier, presentación, capturas de su web o catálogo, estimación de lo que podrían aportar o borrador de correo), puedes dejar este campo vacío y subir el archivo abajo (o añadir un enlace externo). Al menos una de las dos opciones es obligatoria.
             </p>
             <textarea id="encaje-empresa" name="encajeEmpresa" rows="4" placeholder="Explica aquí..." maxlength="5000"></textarea>
             <p class="field-error" data-error="encajeEmpresa" aria-live="polite"></p>
@@ -210,9 +210,9 @@
           </div>
 
           <div class="field-group" data-field="actividadColaboracion">
-            <label class="field-label" for="actividad-colaboracion">Qué se intercambiaría o en qué consistiría la actividad<span class="req" aria-hidden="true">*</span></label>
+            <label class="field-label" for="actividad-colaboracion">Qué se intercambiaría o en qué consistiría la actividad</label>
             <p class="help-text">
-              Si quieres detallar mejor la idea o incluir material complementario (soporte visual, cartel o boceto, programa de la charla/taller, cronograma, requisitos técnicos o dossier de la entidad), puedes resumirlo aquí y subir el archivo abajo (o añadir un enlace externo).
+              Si quieres detallar mejor la idea o incluir material complementario (soporte visual, cartel o boceto, programa de la charla/taller, cronograma, requisitos técnicos o dossier de la entidad), puedes dejar este campo vacío y subir el archivo abajo (o añadir un enlace externo). Al menos una de las dos opciones es obligatoria.
             </p>
             <textarea id="actividad-colaboracion" name="actividadColaboracion" rows="4" placeholder="Describe la propuesta..." maxlength="5000"></textarea>
             <p class="field-error" data-error="actividadColaboracion" aria-live="polite"></p>
@@ -226,12 +226,12 @@
 
           <div class="field-group" data-field="contactoColaboracion">
             <label class="field-label" for="contacto-colaboracion">Contacto de referencia</label>
-            <input id="contacto-colaboracion" name="contacto-colaboracion" type="text" placeholder="Nombre, web o contacto" maxlength="300">
+            <input id="contacto-colaboracion" name="contactoColaboracion" type="text" placeholder="Nombre, web o contacto" maxlength="300">
             <p class="field-error" data-error="contactoColaboracion" aria-live="polite"></p>
           </div>
         </section>
 
-        <!-- 3D. Queja o mejora interna -->
+        <!-- 3D. Queja o mejora interna (Opción B mixta) -->
         <section class="conditional-section" data-section="Queja o mejora interna" hidden>
           <div class="section-divider"></div>
 
@@ -250,18 +250,23 @@
 
           <div class="field-group" data-field="queOcurre">
             <label class="field-label" for="que-ocurre">Qué está ocurriendo<span class="req" aria-hidden="true">*</span></label>
+            <p class="help-text">Obligatorio en texto para que el contexto se entienda directamente al leer la hoja.</p>
             <textarea id="que-ocurre" name="queOcurre" rows="4" placeholder="Describe la situación..." maxlength="5000"></textarea>
             <p class="field-error" data-error="queOcurre" aria-live="polite"></p>
           </div>
 
           <div class="field-group" data-field="impactoQueja">
             <label class="field-label" for="impacto-queja">Impacto en el equipo o el proyecto<span class="req" aria-hidden="true">*</span></label>
+            <p class="help-text">Obligatorio en texto para valorar cómo afecta al equipo sin depender de abrir adjuntos.</p>
             <textarea id="impacto-queja" name="impactoQueja" rows="3" placeholder="Cómo está afectando..." maxlength="3000"></textarea>
             <p class="field-error" data-error="impactoQueja" aria-live="polite"></p>
           </div>
 
           <div class="field-group" data-field="solucionQueja">
-            <label class="field-label" for="solucion-queja">Propuesta de solución<span class="req" aria-hidden="true">*</span></label>
+            <label class="field-label" for="solucion-queja">Propuesta de solución</label>
+            <p class="help-text">
+              Si tu propuesta de solución o el detalle adicional van en un documento, presentación o enlace, puedes dejar este campo vacío y subir el archivo abajo (o añadir un enlace externo). Al menos una de las dos opciones es obligatoria.
+            </p>
             <textarea id="solucion-queja" name="solucionQueja" rows="3" placeholder="Ideas para resolverlo..." maxlength="3000"></textarea>
             <p class="field-error" data-error="solucionQueja" aria-live="polite"></p>
           </div>
@@ -331,7 +336,7 @@
 
         <div class="field-group" data-field="enlaceExterno">
           <label class="field-label" for="enlace-externo">Enlace externo de respaldo</label>
-          <p class="help-text">Por si el archivo o la carpeta pesan demasiado.</p>
+          <p class="help-text">Por si el archivo o la carpeta pesan demasiado, o como alternativa a subir un archivo cuando sustituyas un campo de texto.</p>
           <input id="enlace-externo" name="enlaceExterno" type="url" placeholder="https://..." maxlength="500">
           <p class="field-error" data-error="enlaceExterno" aria-live="polite"></p>
         </div>
