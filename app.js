@@ -88,6 +88,7 @@
   const copyKeyFeedback = document.getElementById('copy-key-feedback');
 
   const receiptBlock = document.getElementById('bloque-justificante');
+  const receiptSubtitle = document.getElementById('receipt-subtitle');
   const downloadPdfBtn = document.getElementById('btn-descargar-pdf');
   const downloadZipBtn = document.getElementById('btn-descargar-zip');
   const receiptFeedback = document.getElementById('receipt-feedback');
@@ -1275,11 +1276,7 @@
 
       const zipName = `${receipt.zipPrefix || 'copia'}_${receipt.id}.zip`;
       triggerBlobDownload(zipBytes, 'application/zip', zipName);
-      setReceiptFeedbackMsg(
-        feedbackEl,
-        `Copia .ZIP descargada (${zipName}): incluye PDF, adjunto original y verificación SHA-256.`,
-        false
-      );
+      setReceiptFeedbackMsg(feedbackEl, `Copia .ZIP descargada: ${zipName}`, false);
     } catch (err) {
       setReceiptFeedbackMsg(feedbackEl, err.message || 'No se pudo generar el archivo .ZIP.', true);
     }
@@ -1655,6 +1652,11 @@
           externalLink: payload.enlaceExterno || ''
         };
 
+        if (receiptSubtitle) {
+          receiptSubtitle.textContent = fileCache
+            ? 'El PDF incluye el resumen de tu envío, el código de seguimiento y la clave privada. El .ZIP añade además tu archivo adjunto original y un archivo de verificación.'
+            : 'El PDF incluye el resumen de tu envío, el código de seguimiento y la clave privada.';
+        }
         receiptBlock.hidden = false;
         downloadZipBtn.hidden = !fileCache;
       } else {
@@ -1691,6 +1693,9 @@
     setReceiptFeedbackMsg(receiptFeedback, '', false);
     refBlock.hidden = true;
     keyBlock.hidden = true;
+    if (receiptSubtitle) {
+      receiptSubtitle.textContent = 'El PDF incluye el resumen de tu envío, el código de seguimiento y la clave privada.';
+    }
     receiptBlock.hidden = true;
     downloadZipBtn.hidden = true;
     goTrackBtn.hidden = true;
