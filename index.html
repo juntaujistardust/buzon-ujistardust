@@ -263,7 +263,7 @@
             </div>
           </section>
 
-          <!-- 3D. Queja o mejora interna (Opción B mixta) -->
+          <!-- 3D. Queja o mejora interna -->
           <section class="conditional-section" data-section="Queja o mejora interna" hidden>
             <div class="section-divider"></div>
 
@@ -368,7 +368,9 @@
 
           <div class="field-group" data-field="enlaceExterno">
             <label class="field-label" for="enlace-externo">Enlace externo de respaldo</label>
-            <p class="help-text">Por si el archivo o la carpeta pesan demasiado, o como alternativa a subir un archivo cuando sustituyas un campo de texto.</p>
+            <p class="help-text">
+              Por si el archivo o la carpeta pesan demasiado, o como alternativa a subir un archivo. Mantén el enlace activo y con permiso de lectura para la junta (en tu justificante se guarda la dirección, no una copia del contenido externo).
+            </p>
             <input id="enlace-externo" name="enlaceExterno" type="url" placeholder="https://..." maxlength="500">
             <p class="field-error" data-error="enlaceExterno" aria-live="polite"></p>
           </div>
@@ -393,25 +395,78 @@
           <h2>Envío registrado</h2>
           <p>
             ¡Gracias por hacernos llegar tu mensaje! Se revisará con atención respetando estrictamente
-            si elegiste el anonimato o incluir tu nombre. No olvides guardar el número de referencia
-            para consultar el seguimiento de tu envío.
+            si elegiste el anonimato o incluir tu nombre. Guarda los dos códigos que aparecen abajo y, si quieres, descarga tu justificante.
           </p>
-          <div id="bloque-referencia" class="confirmation-ref" hidden>
-            <span id="codigo-envio" class="confirmation-code"></span>
-            <button
-              id="btn-copiar-ref"
-              type="button"
-              class="btn-copy-ref"
-              aria-label="Copiar referencia"
-              title="Copiar referencia"
-            >
-              <svg class="icon-copy" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="10" y="2.5" width="11" height="14" rx="2.8" />
-                <path d="M6.5 6.5H6a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h5.5a3 3 0 0 0 2.5-1.3" />
-              </svg>
-            </button>
+
+          <div class="confirmation-codes-stack">
+            <!-- Código público/privado de seguimiento -->
+            <div id="bloque-referencia" class="ref-box" hidden>
+              <span class="ref-box-label">Código de seguimiento</span>
+              <div class="ref-box-row">
+                <span id="codigo-envio" class="confirmation-code"></span>
+                <button
+                  id="btn-copiar-ref"
+                  type="button"
+                  class="btn-copy-ref"
+                  aria-label="Copiar código de seguimiento"
+                  title="Copiar código de seguimiento"
+                >
+                  <svg class="icon-copy" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="10" y="2.5" width="11" height="14" rx="2.8" />
+                    <path d="M6.5 6.5H6a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h5.5a3 3 0 0 0 2.5-1.3" />
+                  </svg>
+                </button>
+              </div>
+              <p class="ref-box-note">Sirve para consultar el estado y la respuesta del equipo en la pestaña Seguimiento.</p>
+              <div id="copy-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></div>
+            </div>
+
+            <!-- Clave secreta exclusiva del autor -->
+            <div id="bloque-clave-respuesta" class="ref-box ref-box--secret" hidden>
+              <span class="ref-box-label">Clave privada del autor (para responder)</span>
+              <div class="ref-box-row">
+                <span id="clave-respuesta" class="confirmation-code"></span>
+                <button
+                  id="btn-copiar-clave"
+                  type="button"
+                  class="btn-copy-ref"
+                  aria-label="Copiar clave privada"
+                  title="Copiar clave privada"
+                >
+                  <svg class="icon-copy" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="10" y="2.5" width="11" height="14" rx="2.8" />
+                    <path d="M6.5 6.5H6a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h5.5a3 3 0 0 0 2.5-1.3" />
+                  </svg>
+                </button>
+              </div>
+              <p class="ref-box-note">
+                <strong>Guárdala en privado:</strong> no se envía por correo ni podemos recuperarla si la pierdes. Solo con esta clave podrás usar <em>«Responder o actualizar envío»</em> o subir un archivo corregido.
+              </p>
+              <div id="copy-key-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></div>
+            </div>
           </div>
-          <div id="copy-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></div>
+
+          <!-- Descarga híbrida de justificante -->
+          <div id="bloque-justificante" class="receipt-actions-box" hidden>
+            <p class="receipt-title">Guarda una copia de tu envío</p>
+            <p class="receipt-subtitle">
+              Se genera localmente en tu navegador (sin guardar copias extra en Drive ni tu correo de Google). Incluye tus códigos y la huella verificable del archivo adjunto.
+            </p>
+            <div class="receipt-buttons">
+              <button id="btn-descargar-pdf" type="button" class="btn-primary btn-compact">
+                Descargar justificante (PDF)
+              </button>
+              <button id="btn-descargar-zip" type="button" class="btn-secondary btn-compact" hidden>
+                Descargar copia completa (.ZIP)
+              </button>
+            </div>
+            <p id="receipt-feedback" class="receipt-feedback" role="status" aria-live="polite" hidden></p>
+          </div>
+
+          <p class="receipt-exit-reminder">
+            Asegúrate de haber guardado tu clave privada y tu justificante antes de cerrar o hacer otro envío.
+          </p>
+
           <div class="confirmation-actions">
             <button id="btn-ir-seguimiento" type="button" class="btn-primary" hidden>Consultar en Seguimiento</button>
             <button id="btn-nuevo-envio" type="button" class="btn-secondary">Hacer otro envío</button>
@@ -425,7 +480,7 @@
         <div class="tracking-panel">
           <h2 class="panel-title">Consultar por código de referencia</h2>
           <p class="panel-subtitle">
-            Sirve tanto para envíos públicos como privados. En los privados solo se muestra la fecha, la categoría, el estado y la respuesta pública.
+            Sirve tanto para envíos públicos como privados. En los privados solo se muestra la fecha, la categoría, el estado y la respuesta pública. Si eres el autor, despliega <em>«Responder o actualizar envío»</em> con tu clave privada <code>RSP-...</code>.
           </p>
           <form id="lookup-form" class="lookup-form" novalidate>
             <input
@@ -465,6 +520,8 @@
             <option value="">Todos los estados</option>
             <option value="Nueva">Nueva</option>
             <option value="En revisión">En revisión</option>
+            <option value="Esperando respuesta">Esperando respuesta</option>
+            <option value="Respuesta recibida">Respuesta recibida</option>
             <option value="Aprobada">Aprobada</option>
             <option value="Descartada">Descartada</option>
           </select>
