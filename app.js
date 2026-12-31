@@ -26,6 +26,7 @@
   ];
 
   const AREAS_QUEJA = [...AREAS, 'Otro'];
+  const AREAS_OTROS = [...AREAS, 'Otro'];
 
   const BASE_ARCHIVO_HELP =
     'Puedes subir archivos si los consideras necesarios para completar o apoyar tu envío (PDF, imágenes o documentos, máx. 10 MB).';
@@ -88,7 +89,6 @@
   const copyKeyFeedback = document.getElementById('copy-key-feedback');
 
   const receiptBlock = document.getElementById('bloque-justificante');
-  const receiptSubtitle = document.getElementById('receipt-subtitle');
   const downloadPdfBtn = document.getElementById('btn-descargar-pdf');
   const downloadZipBtn = document.getElementById('btn-descargar-zip');
   const receiptFeedback = document.getElementById('receipt-feedback');
@@ -103,6 +103,7 @@
   const otherAporteBlock = document.getElementById('bloque-otro-aporte');
   const otherAporteCheck = document.getElementById('check-aportacion-otro');
   const otherAreaQuejaBlock = document.getElementById('bloque-otra-area-queja');
+  const otherAreaOtrosBlock = document.getElementById('bloque-otra-area-otros');
   const alcanceSugerencia = document.getElementById('alcance-sugerencia');
 
   const archivoReqEl = document.getElementById('req-archivo');
@@ -136,6 +137,8 @@
   let currentRefId = '';
   let currentReplyKey = '';
   let lastReceiptData = null;
+  let logoPdfCache = null;
+  let logoPdfPromise = null;
   let alcanceManuallySet = false;
   let publicItems = [];
   let boardLoadedOnce = false;
@@ -290,6 +293,7 @@
     headerBar.hidden = false;
     setAuthStatus('');
     setAuthError('');
+    loadLogoForPdf();
 
     if (window.location.hash === '#seguimiento') {
       switchView('seguimiento');
@@ -565,6 +569,7 @@
     const categoria = getRadioValue('categoria');
     const visibilidad = getRadioValue('visibilidad');
     const areasQueja = getCheckedValues('areasQueja');
+    const areasOtros = getCheckedValues('areasOtros');
 
     sections.forEach((section) => {
       section.hidden = section.dataset.section !== categoria;
@@ -578,6 +583,10 @@
     otherAreaQuejaBlock.hidden = !(
       categoria === 'Queja o mejora interna' &&
       areasQueja.includes('Otro')
+    );
+    otherAreaOtrosBlock.hidden = !(
+      categoria === 'Otros' &&
+      areasOtros.includes('Otro')
     );
     alcanceSugerencia.hidden = categoria !== 'Queja o mejora interna';
 
@@ -808,18 +817,160 @@
     return cleaned.slice(0, 80) || 'archivo';
   }
 
-  function buildReceiptPdfBytes(receipt) {
+  const TEAM_LOGO_URL = 'logo.png';
+  const PDF_LOGO_MAX_PX_W = 528;
+  const PDF_LOGO_MAX_PX_H = 224;
+
+  async function tryFlateCompress(bytes) {
+    if (typeof CompressionStream !== 'function') return null;
+    try {
+      const cs = new CompressionStream('deflate');
+      const writer = cs.writable.getWriter();
+      const readPromise = new Response(cs.readable).arrayBuffer();
+      const writePromise = writer.write(bytes).then(() => writer.close());
+      const [compressedBuf] = await Promise.all([readPromise, writePromise]);
+      return new Uint8Array(compressedBuf);
+    } catch {
+      return null;
+    }
+  }
+
+  function loadImageFromUrl(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('No se pudo cargar logo.png'));
+      img.src = url;
+    });
+  }
+
+  async function getLogoImageSource() {
+    try {
+      const res = await fetch(TEAM_LOGO_URL);
+      if (res.ok) {
+        const blob = await res.blob();
+        const objectUrl = URL.createObjectURL(blob);
+        try {
+          const img = await loadImageFromUrl(objectUrl);
+          return { img, objectUrl };
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          throw err;
+        }
+      }
+    } catch {
+      // Alternativa: usar el elemento <img> ya cargado en la página
+    }
+
+    const domLogo = document.querySelector('.team-logo');
+    if (domLogo && domLogo.complete && domLogo.naturalWidth > 0) {
+      return { img: domLogo, objectUrl: '' };
+    }
+    return null;
+  }
+
+  async function buildLogoPdfImage() {
+    const source = await getLogoImageSource();
+    if (!source) return null;
+
+    try {
+      const img = source.img;
+      const natW = img.naturalWidth || img.width;
+      const natH = img.naturalHeight || img.height;
+      if (!natW || !natH) return null;
+
+      const scale = Math.min(1, PDF_LOGO_MAX_PX_W / natW, PDF_LOGO_MAX_PX_H / natH);
+      const width = Math.max(1, Math.round(natW * scale));
+      const height = Math.max(1, Math.round(natH * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+
+      // Fondo blanco acorde a la insignia de la cabecera para conservar los colores originales
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, width, height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, width, height);
+
+      let rgba;
+      try {
+        rgba = ctx.getImageData(0, 0, width, height).data;
+      } catch {
+        // Si se abre en local con file:// y el navegador bloquea la lectura del canvas
+        return null;
+      }
+
+      const rgb = new Uint8Array(width * height * 3);
+      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+        rgb[j] = rgba[i];
+        rgb[j + 1] = rgba[i + 1];
+        rgb[j + 2] = rgba[i + 2];
+      }
+
+      const compressed = await tryFlateCompress(rgb);
+      return {
+        width,
+        height,
+        data: compressed || rgb,
+        compressed: Boolean(compressed)
+      };
+    } finally {
+      if (source.objectUrl) {
+        URL.revokeObjectURL(source.objectUrl);
+      }
+    }
+  }
+
+  function loadLogoForPdf() {
+    if (logoPdfCache) return Promise.resolve(logoPdfCache);
+    if (logoPdfPromise) return logoPdfPromise;
+
+    logoPdfPromise = buildLogoPdfImage()
+      .then((result) => {
+        if (result) logoPdfCache = result;
+        return result;
+      })
+      .catch(() => null)
+      .finally(() => {
+        logoPdfPromise = null;
+      });
+
+    return logoPdfPromise;
+  }
+
+  function buildReceiptPdfBytes(receipt, logoImg) {
     const pageW = 595.28;
     const pageH = 841.89;
     const marginX = 44;
     const contentW = pageW - marginX * 2;
     const bottomLimit = 56;
+    const hasLogo = Boolean(logoImg && logoImg.data && logoImg.width > 0 && logoImg.height > 0);
 
     const pages = [];
     let ops = [];
     let y = pageH - 44;
 
     const fNum = (n) => n.toFixed(2);
+
+    const roundedRectPath = (x, rectY, w, h, r) => {
+      const k = 0.55228475 * r;
+      return [
+        `${fNum(x + r)} ${fNum(rectY)} m`,
+        `${fNum(x + w - r)} ${fNum(rectY)} l`,
+        `${fNum(x + w - r + k)} ${fNum(rectY)} ${fNum(x + w)} ${fNum(rectY + r - k)} ${fNum(x + w)} ${fNum(rectY + r)} c`,
+        `${fNum(x + w)} ${fNum(rectY + h - r)} l`,
+        `${fNum(x + w)} ${fNum(rectY + h - r + k)} ${fNum(x + w - r + k)} ${fNum(rectY + h)} ${fNum(x + w - r)} ${fNum(rectY + h)} c`,
+        `${fNum(x + r)} ${fNum(rectY + h)} l`,
+        `${fNum(x + r - k)} ${fNum(rectY + h)} ${fNum(x)} ${fNum(rectY + h - r + k)} ${fNum(x)} ${fNum(rectY + h - r)} c`,
+        `${fNum(x)} ${fNum(rectY + r)} l`,
+        `${fNum(x)} ${fNum(rectY + r - k)} ${fNum(x + r - k)} ${fNum(rectY)} ${fNum(x + r)} ${fNum(rectY)} c`,
+        'h'
+      ].join(' ');
+    };
 
     const drawHeaderBar = (isFirstPage) => {
       if (isFirstPage) {
@@ -828,9 +979,46 @@
         ops.push(`0 ${fNum(pageH - 86)} ${fNum(pageW)} 86 re f`);
         ops.push('0 0.624 0.890 rg');
         ops.push(`0 ${fNum(pageH - 90)} ${fNum(pageW)} 4 re f`);
+
+        let textMaxW = contentW;
+        if (hasLogo) {
+          const maxLogoH = 54;
+          const maxLogoW = 132;
+          const padX = 6;
+          const padY = 5;
+          const scale = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
+          const drawW = logoImg.width * scale;
+          const drawH = logoImg.height * scale;
+          const badgeW = drawW + padX * 2;
+          const badgeH = drawH + padY * 2;
+          const badgeX = pageW - marginX - badgeW;
+          const badgeY = (pageH - 86) + (86 - badgeH) / 2;
+
+          ops.push('1 1 1 rg');
+          ops.push(`${roundedRectPath(badgeX, badgeY, badgeW, badgeH, 7)} f`);
+          ops.push(`q ${fNum(drawW)} 0 0 ${fNum(drawH)} ${fNum(badgeX + padX)} ${fNum(badgeY + padY)} cm /Im1 Do Q`);
+          textMaxW = badgeX - marginX - 16;
+        }
+
+        const titleLines = wrapPdfText(receipt.title, textMaxW, 17, 'F2');
+        const subtitleLines = wrapPdfText(receipt.subtitle, textMaxW, 9.5, 'F1');
+
         ops.push('1 1 1 rg');
-        ops.push(`BT /F2 17 Tf ${fNum(marginX)} ${fNum(pageH - 40)} Td ${pdfHex(receipt.title)} Tj ET`);
-        ops.push(`BT /F1 9.5 Tf ${fNum(marginX)} ${fNum(pageH - 60)} Td ${pdfHex(receipt.subtitle)} Tj ET`);
+        if (titleLines.length === 1 && subtitleLines.length === 1) {
+          ops.push(`BT /F2 17 Tf ${fNum(marginX)} ${fNum(pageH - 40)} Td ${pdfHex(titleLines[0])} Tj ET`);
+          ops.push(`BT /F1 9.5 Tf ${fNum(marginX)} ${fNum(pageH - 60)} Td ${pdfHex(subtitleLines[0])} Tj ET`);
+        } else {
+          let ty = pageH - 32;
+          titleLines.slice(0, 2).forEach((line) => {
+            ops.push(`BT /F2 15.5 Tf ${fNum(marginX)} ${fNum(ty)} Td ${pdfHex(line)} Tj ET`);
+            ty -= 18;
+          });
+          let sy = ty - 2;
+          subtitleLines.slice(0, 2).forEach((line) => {
+            ops.push(`BT /F1 9 Tf ${fNum(marginX)} ${fNum(sy)} Td ${pdfHex(line)} Tj ET`);
+            sy -= 11;
+          });
+        }
         ops.push('Q');
         y = pageH - 110;
       } else {
@@ -839,8 +1027,30 @@
         ops.push(`0 ${fNum(pageH - 36)} ${fNum(pageW)} 36 re f`);
         ops.push('0 0.624 0.890 rg');
         ops.push(`0 ${fNum(pageH - 39)} ${fNum(pageW)} 3 re f`);
+
+        let headerTextMaxW = contentW;
+        if (hasLogo) {
+          const maxMiniH = 22;
+          const maxMiniW = 84;
+          const padX = 4;
+          const padY = 3;
+          const scale = Math.min(maxMiniW / logoImg.width, maxMiniH / logoImg.height);
+          const drawW = logoImg.width * scale;
+          const drawH = logoImg.height * scale;
+          const badgeW = drawW + padX * 2;
+          const badgeH = drawH + padY * 2;
+          const badgeX = pageW - marginX - badgeW;
+          const badgeY = (pageH - 36) + (36 - badgeH) / 2;
+
+          ops.push('1 1 1 rg');
+          ops.push(`${roundedRectPath(badgeX, badgeY, badgeW, badgeH, 4)} f`);
+          ops.push(`q ${fNum(drawW)} 0 0 ${fNum(drawH)} ${fNum(badgeX + padX)} ${fNum(badgeY + padY)} cm /Im1 Do Q`);
+          headerTextMaxW = badgeX - marginX - 12;
+        }
+
+        const miniTitle = wrapPdfText(`${receipt.title} · ${receipt.id}`, headerTextMaxW, 10, 'F2')[0];
         ops.push('1 1 1 rg');
-        ops.push(`BT /F2 10 Tf ${fNum(marginX)} ${fNum(pageH - 23)} Td ${pdfHex(`${receipt.title} · ${receipt.id}`)} Tj ET`);
+        ops.push(`BT /F2 10 Tf ${fNum(marginX)} ${fNum(pageH - 23)} Td ${pdfHex(miniTitle)} Tj ET`);
         ops.push('Q');
         y = pageH - 60;
       }
@@ -1045,7 +1255,7 @@
     });
 
     // Empaquetado binario PDF 1.4 exacto
-    // Obj 1: Catalog, 2: Pages, 3: F1 Helvetica, 4: F2 Helvetica-Bold, 5: F3 Courier
+    // Obj 1: Catalog, 2: Pages, 3: F1 Helvetica, 4: F2 Helvetica-Bold, 5: F3 Courier, (6: Im1 si hay logo)
     const objBodies = [
       null, // índice 0 reservado
       asciiBytes('<< /Type /Catalog /Pages 2 0 R >>'),
@@ -1054,6 +1264,23 @@
       asciiBytes('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'),
       asciiBytes('<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>')
     ];
+
+    let imageResPart = '';
+    if (hasLogo) {
+      const imgObjId = objBodies.length;
+      const filterPart = logoImg.compressed ? '/Filter /FlateDecode ' : '';
+      const imgHeader =
+        `<< /Type /XObject /Subtype /Image /Width ${logoImg.width} /Height ${logoImg.height} ` +
+        `/ColorSpace /DeviceRGB /BitsPerComponent 8 ${filterPart}/Length ${logoImg.data.length} >>\nstream\n`;
+      objBodies.push(
+        concatUint8Arrays([
+          asciiBytes(imgHeader),
+          logoImg.data,
+          asciiBytes('\nendstream')
+        ])
+      );
+      imageResPart = ` /XObject << /Im1 ${imgObjId} 0 R >>`;
+    }
 
     const pageIds = [];
     pages.forEach((pageOps) => {
@@ -1065,7 +1292,7 @@
       objBodies.push(
         asciiBytes(
           `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${fNum(pageW)} ${fNum(pageH)}] ` +
-          `/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${contentObjId} 0 R >>`
+          `/Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>${imageResPart} >> /Contents ${contentObjId} 0 R >>`
         )
       );
       objBodies.push(
@@ -1246,10 +1473,11 @@
     el.hidden = !message;
   }
 
-  function downloadReceiptPdf(receipt, feedbackEl) {
+  async function downloadReceiptPdf(receipt, feedbackEl) {
     if (!receipt) return;
     try {
-      const pdfBytes = buildReceiptPdfBytes(receipt);
+      const logoImg = await loadLogoForPdf();
+      const pdfBytes = buildReceiptPdfBytes(receipt, logoImg);
       const fileName = `${receipt.filePrefix || 'justificante'}_${receipt.id}.pdf`;
       triggerBlobDownload(pdfBytes, 'application/pdf', fileName);
       setReceiptFeedbackMsg(feedbackEl, `Justificante descargado: ${fileName}`, false);
@@ -1258,11 +1486,12 @@
     }
   }
 
-  function downloadReceiptZip(receipt, feedbackEl) {
+  async function downloadReceiptZip(receipt, feedbackEl) {
     if (!receipt || !receipt.file || !receipt.file.bytes) return;
     try {
       const encoder = new TextEncoder();
-      const pdfBytes = buildReceiptPdfBytes(receipt);
+      const logoImg = await loadLogoForPdf();
+      const pdfBytes = buildReceiptPdfBytes(receipt, logoImg);
       const pdfName = `${receipt.filePrefix || 'justificante'}_${receipt.id}.pdf`;
       const safeAdjName = `adjunto_${sanitizeFilenamePart(receipt.file.name)}`;
       const receiptWithZipName = Object.assign({}, receipt, { zipAttachmentName: safeAdjName });
@@ -1276,7 +1505,11 @@
 
       const zipName = `${receipt.zipPrefix || 'copia'}_${receipt.id}.zip`;
       triggerBlobDownload(zipBytes, 'application/zip', zipName);
-      setReceiptFeedbackMsg(feedbackEl, `Copia .ZIP descargada: ${zipName}`, false);
+      setReceiptFeedbackMsg(
+        feedbackEl,
+        `Copia .ZIP descargada (${zipName}): incluye PDF, adjunto original y verificación SHA-256.`,
+        false
+      );
     } catch (err) {
       setReceiptFeedbackMsg(feedbackEl, err.message || 'No se pudo generar el archivo .ZIP.', true);
     }
@@ -1322,6 +1555,7 @@
         pushIf('Título corto', payload.tituloOtros);
         pushIf('Descripción', payload.descripcionOtros);
         pushIf('Departamento o área relacionada', (payload.areasOtros || []).join(', '));
+        if (payload.otraAreaOtros) pushIf('Otra área especificada', payload.otraAreaOtros);
         break;
       default:
         break;
@@ -1405,6 +1639,10 @@
       if (!getTextValue('descripcion-otros')) {
         addError('descripcionOtros', 'Describe tu propuesta o comentario.');
       }
+      const areasOtros = getCheckedValues('areasOtros');
+      if (areasOtros.includes('Otro') && !getTextValue('otra-area-otros')) {
+        addError('otraAreaOtros', 'Especifica qué otro departamento o área está relacionado.');
+      }
     }
 
     // Validación compartida: texto O archivo adjunto O enlace externo válido
@@ -1454,6 +1692,10 @@
       categoria === 'Queja o mejora interna'
         ? getCheckedValues('areasQueja')
         : [];
+    const areasOtros =
+      categoria === 'Otros'
+        ? getCheckedValues('areasOtros')
+        : [];
 
     const payload = {
       hp_campo: getTextValue('hp-campo'),
@@ -1497,7 +1739,11 @@
       solucionQueja: categoria === 'Queja o mejora interna' ? getTextValue('solucion-queja') : '',
       tituloOtros: categoria === 'Otros' ? getTextValue('titulo-otros') : '',
       descripcionOtros: categoria === 'Otros' ? getTextValue('descripcion-otros') : '',
-      areasOtros: categoria === 'Otros' ? getCheckedValues('areasOtros') : [],
+      areasOtros,
+      otraAreaOtros:
+        categoria === 'Otros' && areasOtros.includes('Otro')
+          ? getTextValue('otra-area-otros')
+          : '',
       enlaceExterno: getTextValue('enlace-externo'),
       archivo: null
     };
@@ -1652,11 +1898,6 @@
           externalLink: payload.enlaceExterno || ''
         };
 
-        if (receiptSubtitle) {
-          receiptSubtitle.textContent = fileCache
-            ? 'El PDF incluye el resumen de tu envío, el código de seguimiento y la clave privada. El .ZIP añade además tu archivo adjunto original y un archivo de verificación.'
-            : 'El PDF incluye el resumen de tu envío, el código de seguimiento y la clave privada.';
-        }
         receiptBlock.hidden = false;
         downloadZipBtn.hidden = !fileCache;
       } else {
@@ -1693,9 +1934,6 @@
     setReceiptFeedbackMsg(receiptFeedback, '', false);
     refBlock.hidden = true;
     keyBlock.hidden = true;
-    if (receiptSubtitle) {
-      receiptSubtitle.textContent = 'El PDF incluye el resumen de tu envío, el código de seguimiento y la clave privada.';
-    }
     receiptBlock.hidden = true;
     downloadZipBtn.hidden = true;
     goTrackBtn.hidden = true;
@@ -2359,7 +2597,7 @@
   // --- INICIALIZACIÓN ---
 
   renderAreas('lista-areas-queja', 'areasQueja', AREAS_QUEJA);
-  renderAreas('lista-areas-otros', 'areasOtros', AREAS);
+  renderAreas('lista-areas-otros', 'areasOtros', AREAS_OTROS);
 
   logoutBtn.addEventListener('click', handleLogout);
   tabEnviar.addEventListener('click', () => switchView('enviar'));
@@ -2381,7 +2619,8 @@
       event.target.name === 'visibilidad' ||
       event.target.name === 'alcance' ||
       event.target.name === 'aportaciones' ||
-      event.target.name === 'areasQueja'
+      event.target.name === 'areasQueja' ||
+      event.target.name === 'areasOtros'
     ) {
       updateVisibility();
     }
