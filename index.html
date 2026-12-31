@@ -449,7 +449,7 @@
                 </button>
               </div>
               <p class="ref-box-note">
-                <strong>Guárdala en privado:</strong> no se envía por correo ni podemos recuperarla si la pierdes. Solo con esta clave podrás usar <em>«Responder o actualizar envío»</em> o subir un archivo corregido.
+                Solo con esta clave podrás usar <em>«Responder o actualizar envío»</em> o subir un archivo corregido. Es privada y no podemos recuperarla si la pierdes, así que cópiala o descarga el justificante.
               </p>
               <div id="copy-key-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></div>
             </div>
@@ -458,8 +458,8 @@
           <!-- Descarga híbrida de justificante -->
           <div id="bloque-justificante" class="receipt-actions-box" hidden>
             <p class="receipt-title">Guarda una copia de tu envío</p>
-            <p class="receipt-subtitle">
-              Se genera localmente en tu navegador (sin guardar copias extra en Drive ni tu correo de Google). Incluye tus códigos y la huella verificable del archivo adjunto.
+            <p id="receipt-subtitle" class="receipt-subtitle">
+              El PDF incluye el resumen de tu envío, el código de seguimiento y la clave privada.
             </p>
             <div class="receipt-buttons">
               <button id="btn-descargar-pdf" type="button" class="btn-primary btn-compact">
