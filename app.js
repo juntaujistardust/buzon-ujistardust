@@ -1,9 +1,7 @@
 (() => {
-  // Usa /api/buzon automáticamente en Cloudflare Pages y mantiene /exec en GitHub Pages durante la transición.
-  // Cuando apagues GitHub Pages, puedes dejar simplemente: const APPS_SCRIPT_URL = '/api/buzon';
-  const APPS_SCRIPT_URL = window.location.hostname.endsWith('.pages.dev')
-    ? '/api/buzon'
-    : 'https://script.google.com/macros/s/AKfycbxASMOUKjb2dBxkhRLanX0MHvQ5-GZnzoq4goIxBkIyPdZYljLnnaCjx8O8kDiWnAH7wg/exec';
+  const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxASMOUKjb2dBxkhRLanX0MHvQ5-GZnzoq4goIxBkIyPdZYljLnnaCjx8O8kDiWnAH7wg/exec';
+  const GOOGLE_CLIENT_ID = '791780948608-i7m2ndtt7enga17flnc20aq2of8pek5o.apps.googleusercontent.com';
+  const SESSION_STORAGE_KEY = 'buzon_ujistardust_session_v1';
 
   const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
   const ALLOWED_EXTENSIONS = [
@@ -60,6 +58,16 @@
     }
   };
 
+  // Acceso con Google
+  const headerBar = document.getElementById('header-bar');
+  const logoutBtn = document.getElementById('btn-cerrar-sesion');
+  const authScreen = document.getElementById('pantalla-acceso');
+  const googleBtnWrap = document.getElementById('google-btn-wrap');
+  const googleBtnEl = document.getElementById('google-signin-btn');
+  const authStatusEl = document.getElementById('auth-status');
+  const authErrorEl = document.getElementById('auth-error');
+  const appContent = document.getElementById('app-contenido');
+
   // Navegación
   const tabEnviar = document.getElementById('tab-enviar');
   const tabSeguimiento = document.getElementById('tab-seguimiento');
@@ -106,48 +114,307 @@
   const boardStatus = document.getElementById('tablero-estado');
   const boardList = document.getElementById('tablero-lista');
 
+  let sessionToken = '';
+  let googleInitDone = false;
+  let googleRetryTimer = null;
+  let googleRetryCount = 0;
+  let authBusy = false;
+
   let selectedFile = null;
   let currentRefId = '';
   let alcanceManuallySet = false;
   let publicItems = [];
   let boardLoadedOnce = false;
 
-  const isProxy = APPS_SCRIPT_URL.startsWith('/');
-
   function isConfigured() {
     return Boolean(APPS_SCRIPT_URL && !APPS_SCRIPT_URL.includes('PEGA_AQUI'));
   }
 
-  async function fetchJsonOrThrow(url, options, fallbackParseError) {
-    let response;
+  // --- SESIÓN Y ACCESO CON GOOGLE ---
+
+  function parseExpiryMs(value) {
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value < 1e12 ? value * 1000 : value;
+    }
+    const parsed = Date.parse(String(value));
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  function getStoredSession() {
     try {
-      response = await fetch(url, options);
-    } catch (err) {
-      if (isProxy) {
-        throw new Error('No se pudo conectar o tu sesión ha caducado. Recarga la página e inténtalo de nuevo.');
+      const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed.token !== 'string' || !parsed.token.trim()) {
+        return null;
       }
-      throw err;
+      const expMs = parseExpiryMs(parsed.expiresAt);
+      if (expMs !== null && Date.now() >= expMs) {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+        return null;
+      }
+      return {
+        token: parsed.token.trim(),
+        expiresAt: parsed.expiresAt || null
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function saveSession(token, expiresAt) {
+    sessionToken = token;
+    try {
+      localStorage.setItem(
+        SESSION_STORAGE_KEY,
+        JSON.stringify({ token, expiresAt: expiresAt || null })
+      );
+    } catch {
+      // Si el navegador bloquea localStorage, la sesión funciona igualmente en memoria
+    }
+  }
+
+  function clearSession() {
+    sessionToken = '';
+    publicItems = [];
+    boardLoadedOnce = false;
+    try {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+  }
+
+  function setAuthStatus(message) {
+    authStatusEl.textContent = message || '';
+    authStatusEl.hidden = !message;
+  }
+
+  function setAuthError(message) {
+    authErrorEl.textContent = message || '';
+    authErrorEl.hidden = !message;
+  }
+
+  function clearGoogleRetryTimer() {
+    if (googleRetryTimer !== null) {
+      clearTimeout(googleRetryTimer);
+      googleRetryTimer = null;
+    }
+  }
+
+  function renderGoogleButton() {
+    if (!(window.google && window.google.accounts && window.google.accounts.id)) {
+      return false;
     }
 
-    const ct = (response.headers.get('content-type') || '').toLowerCase();
-    if (isProxy && (response.redirected || !ct.includes('application/json'))) {
-      throw new Error('Tu sesión ha caducado. Recarga la página para volver a identificarte.');
+    if (!googleInitDone) {
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: handleGoogleCredentialResponse,
+        auto_select: false,
+        cancel_on_tap_outside: true
+      });
+      googleInitDone = true;
     }
+
+    googleBtnEl.textContent = '';
+    const availableWidth = googleBtnWrap.clientWidth || 280;
+    const width = Math.min(280, Math.max(200, Math.floor(availableWidth - 4)));
+
+    window.google.accounts.id.renderButton(googleBtnEl, {
+      theme: 'outline',
+      size: 'large',
+      type: 'standard',
+      shape: 'pill',
+      text: 'signin_with',
+      logo_alignment: 'left',
+      width
+    });
+
+    return true;
+  }
+
+  function ensureGoogleButtonWithRetry() {
+    clearGoogleRetryTimer();
+    googleRetryCount = 0;
+
+    const tryRender = () => {
+      if (renderGoogleButton()) {
+        clearGoogleRetryTimer();
+        return;
+      }
+      googleRetryCount += 1;
+      if (googleRetryCount >= 24) {
+        clearGoogleRetryTimer();
+        setAuthError(
+          'No se pudo cargar el botón de inicio de sesión de Google. Comprueba tu conexión o desactiva bloqueadores de anuncios / protección estricta para esta página y recarga.'
+        );
+        return;
+      }
+      googleRetryTimer = setTimeout(tryRender, 250);
+    };
+
+    tryRender();
+  }
+
+  function showLockedView(errorMessage) {
+    authScreen.hidden = false;
+    appContent.hidden = true;
+    headerBar.hidden = true;
+    googleBtnWrap.hidden = false;
+    setAuthStatus('');
+    setAuthError(errorMessage || '');
+    ensureGoogleButtonWithRetry();
+  }
+
+  function showUnlockedView() {
+    clearGoogleRetryTimer();
+    authScreen.hidden = true;
+    appContent.hidden = false;
+    headerBar.hidden = false;
+    setAuthStatus('');
+    setAuthError('');
+
+    if (window.location.hash === '#seguimiento') {
+      switchView('seguimiento');
+    } else {
+      switchView('enviar');
+    }
+  }
+
+  async function postApi(payload, options) {
+    const opts = options || {};
+    if (!isConfigured()) {
+      throw new Error('Falta configurar APPS_SCRIPT_URL en app.js.');
+    }
+
+    const body = Object.assign({}, payload);
+    if (!opts.skipAuth) {
+      if (!sessionToken) {
+        showLockedView('Tu sesión ha caducado. Inicia sesión con Google de nuevo.');
+        throw new Error('Sesión no iniciada.');
+      }
+      body.sessionToken = sessionToken;
+    }
+
+    const response = await fetch(APPS_SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    });
 
     const rawText = await response.text();
     let data;
     try {
       data = JSON.parse(rawText);
     } catch {
-      throw new Error(fallbackParseError || 'El servidor no devolvió una respuesta JSON válida. Revisa el despliegue del script.');
+      throw new Error(
+        'El servidor no devolvió una respuesta JSON válida. Asegúrate de publicar una Nueva versión en Apps Script con acceso para «Cualquier persona».'
+      );
     }
 
-    if (!response.ok || !data.ok) {
-      throw new Error(data.error || 'No se pudo completar la operación.');
+    if (data && data.authError) {
+      clearSession();
+      showLockedView(data.error || 'Tu sesión ha caducado. Inicia sesión con Google de nuevo.');
+      throw new Error(data.error || 'Tu sesión ha caducado.');
+    }
+
+    if (!response.ok || !data || !data.ok) {
+      throw new Error((data && data.error) || 'No se pudo completar la operación.');
     }
 
     return data;
   }
+
+  async function handleGoogleCredentialResponse(response) {
+    if (authBusy) return;
+    if (!response || !response.credential) {
+      setAuthError('Google no devolvió una credencial válida. Inténtalo de nuevo.');
+      return;
+    }
+
+    authBusy = true;
+    setAuthError('');
+    setAuthStatus('Verificando tu acceso…');
+
+    try {
+      const data = await postApi(
+        { action: 'google_login', idToken: response.credential },
+        { skipAuth: true }
+      );
+      const token = data.sessionToken || '';
+      if (!token) {
+        throw new Error('El servidor no devolvió un token de sesión válido.');
+      }
+      saveSession(token, data.expiresAt || null);
+      showUnlockedView();
+    } catch (err) {
+      setAuthStatus('');
+      setAuthError(err.message || 'No se pudo verificar tu cuenta de Google.');
+    } finally {
+      authBusy = false;
+    }
+  }
+
+  async function bootstrapAuth() {
+    if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.includes('PEGA_AQUI')) {
+      showLockedView('Falta configurar GOOGLE_CLIENT_ID en app.js.');
+      return;
+    }
+
+    const stored = getStoredSession();
+    if (!stored) {
+      showLockedView('');
+      return;
+    }
+
+    sessionToken = stored.token;
+    authScreen.hidden = false;
+    appContent.hidden = true;
+    headerBar.hidden = true;
+    googleBtnWrap.hidden = true;
+    setAuthError('');
+    setAuthStatus('Comprobando sesión…');
+
+    try {
+      const data = await postApi({ action: 'check_session' });
+      saveSession(sessionToken, data.expiresAt || stored.expiresAt);
+      showUnlockedView();
+    } catch (err) {
+      // Si authError ya limpió la sesión y mostró el login, no sobrescribimos su mensaje
+      if (sessionToken) {
+        showLockedView(err.message || 'No se pudo comprobar tu sesión. Inicia sesión de nuevo.');
+      }
+    }
+  }
+
+  function handleLogout() {
+    clearSession();
+    lookupInput.value = '';
+    lookupResult.textContent = '';
+    lookupResult.hidden = true;
+    filterCat.value = '';
+    filterStatus.value = '';
+    filterText.value = '';
+    boardList.textContent = '';
+    boardStatus.textContent = '';
+    resetForm({ skipScroll: true });
+    if (window.location.hash === '#seguimiento') {
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    if (
+      window.google &&
+      window.google.accounts &&
+      window.google.accounts.id &&
+      typeof window.google.accounts.id.disableAutoSelect === 'function'
+    ) {
+      window.google.accounts.id.disableAutoSelect();
+    }
+    showLockedView('');
+  }
+
+  // --- NAVEGACIÓN ---
 
   function switchView(view) {
     const isTrack = view === 'seguimiento';
@@ -608,16 +875,9 @@
 
     try {
       const payload = await buildPayload();
+      payload.action = 'submit';
 
-      const result = await fetchJsonOrThrow(
-        APPS_SCRIPT_URL,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload)
-        },
-        'El servidor no devolvió una respuesta JSON válida. Revisa el despliegue del script.'
-      );
+      const result = await postApi(payload);
 
       resetCopyFeedback();
       form.hidden = true;
@@ -644,7 +904,8 @@
     }
   }
 
-  function resetForm() {
+  function resetForm(options) {
+    const opts = options || {};
     form.reset();
     alcanceManuallySet = false;
     clearSelectedFile();
@@ -656,7 +917,9 @@
     updateVisibility();
     confirmScreen.hidden = true;
     form.hidden = false;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!opts.skipScroll) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   // --- FUNCIONES DE SEGUIMIENTO ---
@@ -847,6 +1110,7 @@
   }
 
   async function loadPublicBoard(force) {
+    if (!sessionToken) return;
     if (boardLoadedOnce && !force) return;
 
     if (!isConfigured()) {
@@ -858,12 +1122,7 @@
     boardStatus.textContent = 'Cargando tablero público…';
 
     try {
-      const url = `${APPS_SCRIPT_URL}?action=public&_t=${Date.now()}`;
-      const data = await fetchJsonOrThrow(
-        url,
-        { method: 'GET' },
-        'La respuesta del servidor no es válida. Asegúrate de publicar una Nueva versión en Apps Script.'
-      );
+      const data = await postApi({ action: 'public' });
 
       publicItems = Array.isArray(data.items) ? data.items : [];
       boardLoadedOnce = true;
@@ -903,12 +1162,7 @@
     lookupBtn.textContent = 'Buscando…';
 
     try {
-      const url = `${APPS_SCRIPT_URL}?action=lookup&id=${encodeURIComponent(raw)}&_t=${Date.now()}`;
-      const data = await fetchJsonOrThrow(
-        url,
-        { method: 'GET' },
-        'La respuesta del servidor no es válida. Asegúrate de publicar una Nueva versión en Apps Script.'
-      );
+      const data = await postApi({ action: 'lookup', id: raw });
 
       if (!data.found || !data.item) {
         showLookupMsg(
@@ -933,6 +1187,7 @@
   renderAreas('lista-areas-queja', 'areasQueja', AREAS_QUEJA);
   renderAreas('lista-areas-otros', 'areasOtros', AREAS);
 
+  logoutBtn.addEventListener('click', handleLogout);
   tabEnviar.addEventListener('click', () => switchView('enviar'));
   tabSeguimiento.addEventListener('click', () => switchView('seguimiento'));
 
@@ -1006,7 +1261,7 @@
       handleLookup();
     }
   });
-  newBtn.addEventListener('click', resetForm);
+  newBtn.addEventListener('click', () => resetForm());
 
   lookupForm.addEventListener('submit', handleLookup);
   refreshBoardBtn.addEventListener('click', () => loadPublicBoard(true));
@@ -1015,8 +1270,5 @@
   filterText.addEventListener('input', renderPublicBoard);
 
   updateVisibility();
-
-  if (window.location.hash === '#seguimiento') {
-    switchView('seguimiento');
-  }
+  bootstrapAuth();
 })();
