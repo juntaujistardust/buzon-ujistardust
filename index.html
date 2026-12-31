@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <title>Buzón de sugerencias y quejas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Banner superior a ancho completo -->
+  <div class="page-banner" aria-hidden="true">
+    <img src="banner.png" alt="" class="banner-img" onerror="this.hidden=true">
+  </div>
+
+  <main class="container">
+    <header class="page-header">
+      <!-- Logo del equipo sobre el borde del banner -->
+      <div class="logo-wrap">
+        <img
+          src="logo.png"
+          alt="Logo del equipo"
+          class="team-logo"
+          onerror="this.hidden=true; this.parentElement.classList.add('is-empty')"
+        >
+      </div>
+      <h1>Buzón de sugerencias y quejas</h1>
+      <p class="subtitle">
+        ¿Tienes alguna idea, propuesta o algo que creas que podemos mejorar en el equipo? Cuéntanoslo por aquí, con tu nombre o de forma anónima (sin necesidad de iniciar sesión).
+      </p>
+
+      <!-- Navegación entre Enviar y Seguimiento -->
+      <nav class="view-tabs" aria-label="Secciones del buzón">
+        <button id="tab-enviar" type="button" class="view-tab is-active" aria-selected="true">
+          Enviar
+        </button>
+        <button id="tab-seguimiento" type="button" class="view-tab" aria-selected="false">
+          Seguimiento
+        </button>
+      </nav>
+    </header>
+
+    <!-- VISTA 1: Formulario y Confirmación -->
+    <section id="vista-enviar">
+      <form id="buzon-form" class="buzon-form" novalidate>
+        <!-- Campo oculto antispam (honeypot): no rellenar -->
+        <div class="hp-field" aria-hidden="true">
+          <label for="hp-campo">No rellenar este campo</label>
+          <input id="hp-campo" name="hp_campo" type="text" tabindex="-1" autocomplete="off">
+        </div>
+
+        <!-- 1. Categoría -->
+        <fieldset class="field-group" data-field="categoria">
+          <legend class="field-label">¿Qué quieres enviar?<span class="req" aria-hidden="true">*</span></legend>
+          <div class="options-list">
+            <label class="option-card">
+              <input type="radio" name="categoria" value="Sugerencia de nombre de cohete">
+              <span>Sugerencia de nombre de cohete</span>
+            </label>
+            <label class="option-card">
+              <input type="radio" name="categoria" value="Sugerencia de empresa patrocinadora">
+              <span>Sugerencia de empresa patrocinadora</span>
+            </label>
+            <label class="option-card">
+              <input type="radio" name="categoria" value="Propuesta de colaboración (sin patrocinio: visitas, talleres, charlas…)">
+              <span>Propuesta de colaboración (sin patrocinio: visitas, talleres, charlas…)</span>
+            </label>
+            <label class="option-card">
+              <input type="radio" name="categoria" value="Queja o mejora interna">
+              <span>Queja o mejora interna</span>
+            </label>
+            <label class="option-card">
+              <input type="radio" name="categoria" value="Otros">
+              <span>Otros</span>
+            </label>
+          </div>
+          <p class="field-error" data-error="categoria" aria-live="polite"></p>
+        </fieldset>
+
+        <!-- 2. Visibilidad (identidad) -->
+        <fieldset class="field-group" data-field="visibilidad">
+          <legend class="field-label">¿Cómo quieres hacer este envío?<span class="req" aria-hidden="true">*</span></legend>
+          <div class="options-list options-inline">
+            <label class="option-card">
+              <input type="radio" name="visibilidad" value="Visible (con nombre)">
+              <span>Visible (con nombre)</span>
+            </label>
+            <label class="option-card">
+              <input type="radio" name="visibilidad" value="Anónimo (sin nombre)">
+              <span>Anónimo (sin nombre)</span>
+            </label>
+          </div>
+          <p class="field-error" data-error="visibilidad" aria-live="polite"></p>
+        </fieldset>
+
+        <!-- 2B. Alcance (publicación en Seguimiento) -->
+        <fieldset class="field-group" data-field="alcance">
+          <legend class="field-label">¿Quién puede ver este envío en Seguimiento?<span class="req" aria-hidden="true">*</span></legend>
+          <p class="help-text">
+            Si eliges «Todo el equipo», se publicará automáticamente en la pestaña <strong>Seguimiento</strong> (nunca se muestran tu nombre, archivos adjuntos, enlaces ni datos de contacto). Evita incluir datos personales o nombres de otras personas sin su permiso.
+          </p>
+          <p id="alcance-sugerencia" class="help-text hint-accent" hidden>
+            En quejas o mejoras internas se preselecciona «Privado» por defecto, pero puedes cambiarlo a «Todo el equipo» si prefieres que aparezca en el tablero público.
+          </p>
+          <div class="options-list options-inline">
+            <label class="option-card">
+              <input type="radio" name="alcance" value="Todo el equipo (tablero público)">
+              <span>Todo el equipo (tablero público)</span>
+            </label>
+            <label class="option-card">
+              <input type="radio" name="alcance" value="Privado (solo con código)">
+              <span>Privado (solo con código)</span>
+            </label>
+          </div>
+          <p class="field-error" data-error="alcance" aria-live="polite"></p>
+        </fieldset>
+
+        <!-- 3A. Sugerencia de nombre de cohete -->
+        <section class="conditional-section" data-section="Sugerencia de nombre de cohete" hidden>
+          <div class="section-divider"></div>
+
+          <div class="field-group" data-field="nombreCohete">
+            <label class="field-label" for="nombre-cohete">Nombre propuesto<span class="req" aria-hidden="true">*</span></label>
+            <input id="nombre-cohete" name="nombreCohete" type="text" placeholder="Nombre del cohete" maxlength="200">
+            <p class="field-error" data-error="nombreCohete" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="significadoCohete">
+            <label class="field-label" for="significado-cohete">Significado o por qué encaja</label>
+            <p class="help-text">
+              Si prefieres presentar una propuesta más elaborada (por ejemplo, con soporte visual, diseño de parche, paleta de colores, referencias gráficas o una presentación), puedes dejar este campo vacío y subir el archivo abajo (o añadir un enlace externo).
+            </p>
+            <textarea id="significado-cohete" name="significadoCohete" rows="4" placeholder="Explica aquí..." maxlength="5000"></textarea>
+            <p class="field-error" data-error="significadoCohete" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <!-- 3B. Sugerencia de empresa patrocinadora -->
+        <section class="conditional-section" data-section="Sugerencia de empresa patrocinadora" hidden>
+          <div class="section-divider"></div>
+
+          <div class="field-group" data-field="nombreEmpresa">
+            <label class="field-label" for="nombre-empresa">Nombre de la empresa<span class="req" aria-hidden="true">*</span></label>
+            <input id="nombre-empresa" name="nombreEmpresa" type="text" placeholder="Nombre de la empresa" maxlength="200">
+            <p class="field-error" data-error="nombreEmpresa" aria-live="polite"></p>
+          </div>
+
+          <fieldset class="field-group" data-field="aportaciones">
+            <legend class="field-label">Qué podría aportar<span class="req" aria-hidden="true">*</span></legend>
+            <p class="help-text">Puedes marcar varias opciones.</p>
+            <div class="options-grid">
+              <label class="option-card">
+                <input type="checkbox" name="aportaciones" value="económico">
+                <span>económico</span>
+              </label>
+              <label class="option-card">
+                <input type="checkbox" name="aportaciones" value="material">
+                <span>material</span>
+              </label>
+              <label class="option-card">
+                <input type="checkbox" name="aportaciones" value="servicios/fabricación">
+                <span>servicios/fabricación</span>
+              </label>
+              <label class="option-card">
+                <input type="checkbox" name="aportaciones" value="software/licencias">
+                <span>software/licencias</span>
+              </label>
+              <label class="option-card">
+                <input type="checkbox" name="aportaciones" value="otro" id="check-aportacion-otro">
+                <span>otro</span>
+              </label>
+            </div>
+            <p class="field-error" data-error="aportaciones" aria-live="polite"></p>
+          </fieldset>
+
+          <div id="bloque-otro-aporte" class="field-group nested-field" data-field="otroAporte" hidden>
+            <label class="field-label" for="otro-aporte">Especifica qué otra cosa podría aportar<span class="req" aria-hidden="true">*</span></label>
+            <input id="otro-aporte" name="otroAporte" type="text" placeholder="Indica qué podría aportar..." maxlength="300">
+            <p class="field-error" data-error="otroAporte" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="webEmpresa">
+            <label class="field-label" for="web-empresa">Web o contacto si se conoce</label>
+            <input id="web-empresa" name="webEmpresa" type="text" placeholder="Web, correo o persona de contacto" maxlength="300">
+            <p class="field-error" data-error="webEmpresa" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="encajeEmpresa">
+            <label class="field-label" for="encaje-empresa">Por qué encaja con el proyecto<span class="req" aria-hidden="true">*</span></label>
+            <p class="help-text">
+              Si tienes una propuesta más elaborada o material de apoyo (soporte visual, dossier, presentación, capturas de su web o catálogo, estimación de lo que podrían aportar o borrador de correo), puedes resumirlo aquí y subir el archivo abajo (o añadir un enlace externo).
+            </p>
+            <textarea id="encaje-empresa" name="encajeEmpresa" rows="4" placeholder="Explica aquí..." maxlength="5000"></textarea>
+            <p class="field-error" data-error="encajeEmpresa" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <!-- 3C. Propuesta de colaboración -->
+        <section class="conditional-section" data-section="Propuesta de colaboración (sin patrocinio: visitas, talleres, charlas…)" hidden>
+          <div class="section-divider"></div>
+
+          <div class="field-group" data-field="entidadColaboracion">
+            <label class="field-label" for="entidad-colaboracion">Empresa, asociación, laboratorio u otro equipo<span class="req" aria-hidden="true">*</span></label>
+            <input id="entidad-colaboracion" name="entidadColaboracion" type="text" placeholder="Nombre de la entidad o equipo" maxlength="200">
+            <p class="field-error" data-error="entidadColaboracion" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="actividadColaboracion">
+            <label class="field-label" for="actividad-colaboracion">Qué se intercambiaría o en qué consistiría la actividad<span class="req" aria-hidden="true">*</span></label>
+            <p class="help-text">
+              Si quieres detallar mejor la idea o incluir material complementario (soporte visual, cartel o boceto, programa de la charla/taller, cronograma, requisitos técnicos o dossier de la entidad), puedes resumirlo aquí y subir el archivo abajo (o añadir un enlace externo).
+            </p>
+            <textarea id="actividad-colaboracion" name="actividadColaboracion" rows="4" placeholder="Describe la propuesta..." maxlength="5000"></textarea>
+            <p class="field-error" data-error="actividadColaboracion" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="recursosColaboracion">
+            <label class="field-label" for="recursos-colaboracion">Recursos o tiempo necesarios</label>
+            <textarea id="recursos-colaboracion" name="recursosColaboracion" rows="3" placeholder="Estimación aproximada..." maxlength="3000"></textarea>
+            <p class="field-error" data-error="recursosColaboracion" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="contactoColaboracion">
+            <label class="field-label" for="contacto-colaboracion">Contacto de referencia</label>
+            <input id="contacto-colaboracion" name="contacto-colaboracion" type="text" placeholder="Nombre, web o contacto" maxlength="300">
+            <p class="field-error" data-error="contactoColaboracion" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <!-- 3D. Queja o mejora interna -->
+        <section class="conditional-section" data-section="Queja o mejora interna" hidden>
+          <div class="section-divider"></div>
+
+          <fieldset class="field-group" data-field="areasQueja">
+            <legend class="field-label">Área o departamento afectado</legend>
+            <p class="help-text">Puedes marcar varias opciones.</p>
+            <div id="lista-areas-queja" class="options-grid"></div>
+            <p class="field-error" data-error="areasQueja" aria-live="polite"></p>
+          </fieldset>
+
+          <div id="bloque-otra-area-queja" class="field-group nested-field" data-field="otraAreaQueja" hidden>
+            <label class="field-label" for="otra-area-queja">Especifica qué otra área o departamento está afectado<span class="req" aria-hidden="true">*</span></label>
+            <input id="otra-area-queja" name="otraAreaQueja" type="text" placeholder="Indica el área o departamento..." maxlength="300">
+            <p class="field-error" data-error="otraAreaQueja" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="queOcurre">
+            <label class="field-label" for="que-ocurre">Qué está ocurriendo<span class="req" aria-hidden="true">*</span></label>
+            <textarea id="que-ocurre" name="queOcurre" rows="4" placeholder="Describe la situación..." maxlength="5000"></textarea>
+            <p class="field-error" data-error="queOcurre" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="impactoQueja">
+            <label class="field-label" for="impacto-queja">Impacto en el equipo o el proyecto<span class="req" aria-hidden="true">*</span></label>
+            <textarea id="impacto-queja" name="impactoQueja" rows="3" placeholder="Cómo está afectando..." maxlength="3000"></textarea>
+            <p class="field-error" data-error="impactoQueja" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="solucionQueja">
+            <label class="field-label" for="solucion-queja">Propuesta de solución<span class="req" aria-hidden="true">*</span></label>
+            <textarea id="solucion-queja" name="solucionQueja" rows="3" placeholder="Ideas para resolverlo..." maxlength="3000"></textarea>
+            <p class="field-error" data-error="solucionQueja" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <!-- 3E. Otros -->
+        <section class="conditional-section" data-section="Otros" hidden>
+          <div class="section-divider"></div>
+
+          <div class="field-group" data-field="tituloOtros">
+            <label class="field-label" for="titulo-otros">Título corto<span class="req" aria-hidden="true">*</span></label>
+            <input id="titulo-otros" name="tituloOtros" type="text" placeholder="Resume el tema en una línea" maxlength="200">
+            <p class="field-error" data-error="tituloOtros" aria-live="polite"></p>
+          </div>
+
+          <div class="field-group" data-field="descripcionOtros">
+            <label class="field-label" for="descripcion-otros">Descripción<span class="req" aria-hidden="true">*</span></label>
+            <textarea id="descripcion-otros" name="descripcionOtros" rows="4" placeholder="Explica aquí..." maxlength="5000"></textarea>
+            <p class="field-error" data-error="descripcionOtros" aria-live="polite"></p>
+          </div>
+
+          <fieldset class="field-group" data-field="areasOtros">
+            <legend class="field-label">Departamento o área relacionada</legend>
+            <p class="help-text">Puedes marcar varias opciones.</p>
+            <div id="lista-areas-otros" class="options-grid"></div>
+            <p class="field-error" data-error="areasOtros" aria-live="polite"></p>
+          </fieldset>
+        </section>
+
+        <!-- 4. Campo condicional de autor -->
+        <section id="bloque-autor" class="conditional-section" hidden>
+          <div class="section-divider"></div>
+
+          <div class="field-group" data-field="autor">
+            <label class="field-label" for="autor">Tu nombre o contacto<span class="req" aria-hidden="true">*</span></label>
+            <p class="help-text">Para saber quién hace el envío y poder contactarte si hace falta (nunca aparece en Seguimiento).</p>
+            <input id="autor" name="autor" type="text" placeholder="Escribe tu nombre o contacto..." maxlength="200">
+            <p class="field-error" data-error="autor" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <!-- 5. Bloque común final -->
+        <div class="section-divider"></div>
+
+        <div class="field-group" data-field="archivo">
+          <label class="field-label" for="archivo-justificacion">
+            Subida de archivo de justificación<span id="req-archivo" class="req" aria-hidden="true" hidden>*</span>
+          </label>
+          <p id="help-archivo" class="help-text">
+            Puedes subir archivos si los consideras necesarios para completar o apoyar tu envío (PDF, imágenes o documentos, máx. 10 MB).
+          </p>
+          <div id="dropzone" class="dropzone">
+            <input
+              id="archivo-justificacion"
+              name="archivo"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.doc,.docx,.odt,.txt,.ppt,.pptx,.xls,.xlsx"
+            >
+            <p class="dropzone-text">Haz clic para seleccionar un archivo o arrástralo aquí</p>
+          </div>
+          <div id="file-info" class="file-info" hidden>
+            <span id="file-name"></span>
+            <button id="btn-quitar-archivo" type="button" class="btn-link">Quitar</button>
+          </div>
+          <p class="field-error" data-error="archivo" aria-live="polite"></p>
+        </div>
+
+        <div class="field-group" data-field="enlaceExterno">
+          <label class="field-label" for="enlace-externo">Enlace externo de respaldo</label>
+          <p class="help-text">Por si el archivo o la carpeta pesan demasiado.</p>
+          <input id="enlace-externo" name="enlaceExterno" type="url" placeholder="https://..." maxlength="500">
+          <p class="field-error" data-error="enlaceExterno" aria-live="polite"></p>
+        </div>
+
+        <div id="form-error" class="form-banner" role="alert" hidden></div>
+
+        <div class="actions">
+          <button id="btn-enviar" type="submit" class="btn-primary">Enviar</button>
+        </div>
+
+        <footer class="page-footer">
+          <p class="required-note">
+            <span class="req req-inline" aria-hidden="true">*</span>
+            Indica que la respuesta es obligatoria.
+          </p>
+        </footer>
+      </form>
+
+      <!-- 6. Confirmación -->
+      <section id="pantalla-confirmacion" class="confirmation-card" aria-live="polite" hidden>
+        <div class="confirmation-badge" aria-hidden="true">✓</div>
+        <h2>Envío registrado</h2>
+        <p>
+          ¡Gracias por hacernos llegar tu mensaje! Se revisará con atención respetando estrictamente
+          si elegiste el anonimato o incluir tu nombre. No olvides guardar el número de referencia
+          para consultar el seguimiento de tu envío.
+        </p>
+        <div id="bloque-referencia" class="confirmation-ref" hidden>
+          <span id="codigo-envio" class="confirmation-code"></span>
+          <button
+            id="btn-copiar-ref"
+            type="button"
+            class="btn-copy-ref"
+            aria-label="Copiar referencia"
+            title="Copiar referencia"
+          >
+            <svg class="icon-copy" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="10" y="2.5" width="11" height="14" rx="2.8" />
+              <path d="M6.5 6.5H6a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h5.5a3 3 0 0 0 2.5-1.3" />
+            </svg>
+          </button>
+        </div>
+        <div id="copy-feedback" class="copy-feedback" role="status" aria-live="polite" hidden></div>
+        <div class="confirmation-actions">
+          <button id="btn-ir-seguimiento" type="button" class="btn-primary" hidden>Consultar en Seguimiento</button>
+          <button id="btn-nuevo-envio" type="button" class="btn-secondary">Hacer otro envío</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- VISTA 2: Seguimiento (buscador por código + tablero público) -->
+    <section id="vista-seguimiento" hidden>
+      <!-- Buscador por código de referencia -->
+      <div class="tracking-panel">
+        <h2 class="panel-title">Consultar por código de referencia</h2>
+        <p class="panel-subtitle">
+          Sirve tanto para envíos públicos como privados. En los privados solo se muestra la fecha, la categoría, el estado y la respuesta pública.
+        </p>
+        <form id="lookup-form" class="lookup-form" novalidate>
+          <input
+            id="lookup-id"
+            type="text"
+            placeholder="Ejemplo: ENV-A1B2C3"
+            maxlength="16"
+            autocomplete="off"
+            aria-label="Código de referencia"
+          >
+          <button id="btn-buscar-ref" type="submit" class="btn-primary btn-compact">Consultar</button>
+        </form>
+        <div id="lookup-result" class="lookup-result" aria-live="polite" hidden></div>
+      </div>
+
+      <!-- Tablero público del equipo -->
+      <div class="board-header">
+        <div>
+          <h2 class="panel-title">Tablero público del equipo</h2>
+          <p class="panel-subtitle">
+            Muestra automáticamente los envíos marcados como «Todo el equipo». No se muestran nombres, adjuntos, enlaces ni datos de contacto.
+          </p>
+        </div>
+        <button id="btn-refrescar-tablero" type="button" class="btn-secondary btn-compact">Actualizar</button>
+      </div>
+
+      <div class="board-filters">
+        <select id="filtro-categoria" aria-label="Filtrar por categoría">
+          <option value="">Todas las categorías</option>
+          <option value="Sugerencia de nombre de cohete">Sugerencia de nombre de cohete</option>
+          <option value="Sugerencia de empresa patrocinadora">Sugerencia de empresa patrocinadora</option>
+          <option value="Propuesta de colaboración (sin patrocinio: visitas, talleres, charlas…)">Propuesta de colaboración</option>
+          <option value="Queja o mejora interna">Queja o mejora interna</option>
+          <option value="Otros">Otros</option>
+        </select>
+        <select id="filtro-estado" aria-label="Filtrar por estado">
+          <option value="">Todos los estados</option>
+          <option value="Nueva">Nueva</option>
+          <option value="En revisión">En revisión</option>
+          <option value="Aprobada">Aprobada</option>
+          <option value="Descartada">Descartada</option>
+        </select>
+        <input id="filtro-texto" type="text" placeholder="Buscar por código, título o respuesta…" aria-label="Buscar en el tablero">
+      </div>
+
+      <div id="tablero-estado" class="board-status" aria-live="polite"></div>
+      <div id="tablero-lista" class="board-list"></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
