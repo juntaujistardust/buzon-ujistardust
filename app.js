@@ -1,6 +1,9 @@
 (() => {
-  // Pega aquí la URL /exec que te da Google Apps Script al implementar la aplicación web.
-  const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxASMOUKjb2dBxkhRLanX0MHvQ5-GZnzoq4goIxBkIyPdZYljLnnaCjx8O8kDiWnAH7wg/exec';
+  // Usa /api/buzon automáticamente en Cloudflare Pages y mantiene /exec en GitHub Pages durante la transición.
+  // Cuando apagues GitHub Pages, puedes dejar simplemente: const APPS_SCRIPT_URL = '/api/buzon';
+  const APPS_SCRIPT_URL = window.location.hostname.endsWith('.pages.dev')
+    ? '/api/buzon'
+    : 'https://script.google.com/macros/s/AKfycbxASMOUKjb2dBxkhRLanX0MHvQ5-GZnzoq4goIxBkIyPdZYljLnnaCjx8O8kDiWnAH7wg/exec';
 
   const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
   const ALLOWED_EXTENSIONS = [
@@ -28,8 +31,34 @@
 
   const BASE_ARCHIVO_HELP =
     'Puedes subir archivos si los consideras necesarios para completar o apoyar tu envío (PDF, imágenes o documentos, máx. 10 MB).';
-  const REQ_ARCHIVO_HELP =
-    'Obligatorio si dejas «Significado o por qué encaja» vacío (también puedes añadir un enlace externo abajo). PDF, imágenes o documentos, máx. 10 MB.';
+
+  // Reglas de campos que pueden sustituirse por un archivo adjunto o un enlace externo válido
+  const OPTIONAL_WITH_FILE_RULES = {
+    'Sugerencia de nombre de cohete': {
+      inputId: 'significado-cohete',
+      fieldKey: 'significadoCohete',
+      label: 'Significado o por qué encaja',
+      errorMsg: 'Explica aquí el significado o sube un archivo de justificación (o un enlace externo) abajo.'
+    },
+    'Sugerencia de empresa patrocinadora': {
+      inputId: 'encaje-empresa',
+      fieldKey: 'encajeEmpresa',
+      label: 'Por qué encaja con el proyecto',
+      errorMsg: 'Explica por qué encaja con el proyecto o sube un archivo de justificación (o un enlace externo) abajo.'
+    },
+    'Propuesta de colaboración (sin patrocinio: visitas, talleres, charlas…)': {
+      inputId: 'actividad-colaboracion',
+      fieldKey: 'actividadColaboracion',
+      label: 'Qué se intercambiaría o en qué consistiría la actividad',
+      errorMsg: 'Describe la propuesta o sube un archivo de justificación (o un enlace externo) abajo.'
+    },
+    'Queja o mejora interna': {
+      inputId: 'solucion-queja',
+      fieldKey: 'solucionQueja',
+      label: 'Propuesta de solución',
+      errorMsg: 'Añade una propuesta de solución o sube un archivo / enlace externo abajo con el detalle o la solución.'
+    }
+  };
 
   // Navegación
   const tabEnviar = document.getElementById('tab-enviar');
@@ -83,8 +112,41 @@
   let publicItems = [];
   let boardLoadedOnce = false;
 
+  const isProxy = APPS_SCRIPT_URL.startsWith('/');
+
   function isConfigured() {
     return Boolean(APPS_SCRIPT_URL && !APPS_SCRIPT_URL.includes('PEGA_AQUI'));
+  }
+
+  async function fetchJsonOrThrow(url, options, fallbackParseError) {
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch (err) {
+      if (isProxy) {
+        throw new Error('No se pudo conectar o tu sesión ha caducado. Recarga la página e inténtalo de nuevo.');
+      }
+      throw err;
+    }
+
+    const ct = (response.headers.get('content-type') || '').toLowerCase();
+    if (isProxy && (response.redirected || !ct.includes('application/json'))) {
+      throw new Error('Tu sesión ha caducado. Recarga la página para volver a identificarte.');
+    }
+
+    const rawText = await response.text();
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      throw new Error(fallbackParseError || 'El servidor no devolvió una respuesta JSON válida. Revisa el despliegue del script.');
+    }
+
+    if (!response.ok || !data.ok) {
+      throw new Error(data.error || 'No se pudo completar la operación.');
+    }
+
+    return data;
   }
 
   function switchView(view) {
@@ -154,7 +216,7 @@
       .replace(/[«»"'.,;:!?()]/g, '')
       .trim();
     if (!normalized) return true;
-    return /^(en\s+)?(el\s+|un\s+)?(documento|archivo|pdf|presentacion|enlace|link)\s*(adjunto|subido)?$|^adjunto$|^ver\s+(el\s+)?(documento|archivo|pdf|adjunto|enlace|link)$/.test(normalized);
+    return /^(esta\s+)?(en\s+)?(el\s+|un\s+|la\s+)?(documento|archivo|pdf|presentacion|dossier|enlace|link|adjunto)\s*(adjunto|subido|abajo)?$|^adjunto$|^ver\s+(el\s+|la\s+)?(documento|archivo|pdf|presentacion|dossier|adjunto|enlace|link)$/.test(normalized);
   }
 
   function setFieldError(fieldKey, message) {
@@ -162,6 +224,13 @@
     const errorEl = form.querySelector(`[data-error="${fieldKey}"]`);
     if (group) group.classList.toggle('is-invalid', Boolean(message));
     if (errorEl) errorEl.textContent = message || '';
+  }
+
+  function clearFileRequiredError() {
+    const errorEl = form.querySelector('[data-error="archivo"]');
+    if (errorEl && errorEl.textContent.startsWith('Obligatorio si')) {
+      setFieldError('archivo', '');
+    }
   }
 
   function clearAllErrors() {
@@ -191,17 +260,23 @@
 
   function updateArchivoRequirement() {
     const categoria = getRadioValue('categoria');
-    const needsFileOrLink =
-      categoria === 'Sugerencia de nombre de cohete' &&
-      isOnlyAttachmentReference(getTextValue('significado-cohete')) &&
-      !isValidHttpUrl(getTextValue('enlace-externo'));
+    const rule = OPTIONAL_WITH_FILE_RULES[categoria];
+    const hasValidLink = isValidHttpUrl(getTextValue('enlace-externo'));
+
+    const needsFileOrLink = Boolean(
+      rule &&
+      isOnlyAttachmentReference(getTextValue(rule.inputId)) &&
+      !hasValidLink
+    );
 
     archivoReqEl.hidden = !needsFileOrLink;
-    archivoHelpEl.textContent = needsFileOrLink ? REQ_ARCHIVO_HELP : BASE_ARCHIVO_HELP;
+    archivoHelpEl.textContent = needsFileOrLink
+      ? `Obligatorio si dejas «${rule.label}» vacío (también puedes añadir un enlace externo abajo). PDF, imágenes o documentos, máx. 10 MB.`
+      : BASE_ARCHIVO_HELP;
 
     if (!needsFileOrLink || selectedFile) {
-      setFieldError('significadoCohete', '');
-      if (selectedFile) setFieldError('archivo', '');
+      if (rule) setFieldError(rule.fieldKey, '');
+      clearFileRequiredError();
     }
   }
 
@@ -272,7 +347,9 @@
     selectedFile = file;
     fileNameEl.textContent = `${file.name} (${formatBytes(file.size)})`;
     fileInfo.hidden = false;
-    setFieldError('significadoCohete', '');
+
+    const rule = OPTIONAL_WITH_FILE_RULES[getRadioValue('categoria')];
+    if (rule) setFieldError(rule.fieldKey, '');
   }
 
   function fileToBase64Payload(file) {
@@ -321,10 +398,6 @@
       if (!getTextValue('nombre-cohete')) {
         addError('nombreCohete', 'Indica el nombre propuesto.');
       }
-      if (isOnlyAttachmentReference(getTextValue('significado-cohete')) && !selectedFile && !hasValidExternalLink) {
-        addError('significadoCohete', 'Explica aquí el significado o sube un archivo de justificación (o un enlace externo) abajo.');
-        addError('archivo', 'Obligatorio si dejas «Significado o por qué encaja» vacío (también puedes añadir un enlace externo).');
-      }
     }
 
     if (categoria === 'Sugerencia de empresa patrocinadora') {
@@ -338,17 +411,11 @@
       if (aportaciones.includes('otro') && !getTextValue('otro-aporte')) {
         addError('otroAporte', 'Especifica qué otra cosa podría aportar.');
       }
-      if (!getTextValue('encaje-empresa')) {
-        addError('encajeEmpresa', 'Explica por qué encaja con el proyecto.');
-      }
     }
 
     if (categoria === 'Propuesta de colaboración (sin patrocinio: visitas, talleres, charlas…)') {
       if (!getTextValue('entidad-colaboracion')) {
         addError('entidadColaboracion', 'Indica la empresa, asociación, laboratorio u otro equipo.');
-      }
-      if (!getTextValue('actividad-colaboracion')) {
-        addError('actividadColaboracion', 'Describe qué se intercambiaría o en qué consistiría la actividad.');
       }
     }
 
@@ -357,14 +424,11 @@
       if (areasQueja.includes('Otro') && !getTextValue('otra-area-queja')) {
         addError('otraAreaQueja', 'Especifica qué otra área o departamento está afectado.');
       }
-      if (!getTextValue('que-ocurre')) {
-        addError('queOcurre', 'Describe qué está ocurriendo.');
+      if (isOnlyAttachmentReference(getTextValue('que-ocurre'))) {
+        addError('queOcurre', 'Describe en texto qué está ocurriendo (no basta con remitir al archivo o enlace).');
       }
-      if (!getTextValue('impacto-queja')) {
-        addError('impactoQueja', 'Indica el impacto en el equipo o el proyecto.');
-      }
-      if (!getTextValue('solucion-queja')) {
-        addError('solucionQueja', 'Añade una propuesta de solución.');
+      if (isOnlyAttachmentReference(getTextValue('impacto-queja'))) {
+        addError('impactoQueja', 'Indica en texto cómo afecta al equipo o al proyecto (no basta con remitir al archivo o enlace).');
       }
     }
 
@@ -375,6 +439,21 @@
       if (!getTextValue('descripcion-otros')) {
         addError('descripcionOtros', 'Describe tu propuesta o comentario.');
       }
+    }
+
+    // Validación compartida: texto O archivo adjunto O enlace externo válido
+    const optRule = OPTIONAL_WITH_FILE_RULES[categoria];
+    if (
+      optRule &&
+      isOnlyAttachmentReference(getTextValue(optRule.inputId)) &&
+      !selectedFile &&
+      !hasValidExternalLink
+    ) {
+      addError(optRule.fieldKey, optRule.errorMsg);
+      addError(
+        'archivo',
+        `Obligatorio si dejas «${optRule.label}» vacío (también puedes añadir un enlace externo).`
+      );
     }
 
     if (visibilidad === 'Visible (con nombre)' && !getTextValue('autor')) {
@@ -496,7 +575,7 @@
         return;
       }
     } catch {
-      // Usa método alternativo (útil al abrir en local con file://)
+      // Método alternativo
     }
 
     try {
@@ -520,7 +599,7 @@
     if (!validateForm()) return;
 
     if (!isConfigured()) {
-      showBannerError('Falta configurar APPS_SCRIPT_URL en app.js con la URL /exec de tu script.');
+      showBannerError('Falta configurar APPS_SCRIPT_URL en app.js.');
       return;
     }
 
@@ -530,23 +609,15 @@
     try {
       const payload = await buildPayload();
 
-      const response = await fetch(APPS_SCRIPT_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
-
-      const rawText = await response.text();
-      let result;
-      try {
-        result = JSON.parse(rawText);
-      } catch {
-        throw new Error('El servidor no devolvió una respuesta JSON válida. Revisa el despliegue del script.');
-      }
-
-      if (!response.ok || !result.ok) {
-        throw new Error(result.error || 'No se pudo registrar el envío.');
-      }
+      const result = await fetchJsonOrThrow(
+        APPS_SCRIPT_URL,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        },
+        'El servidor no devolvió una respuesta JSON válida. Revisa el despliegue del script.'
+      );
 
       resetCopyFeedback();
       form.hidden = true;
@@ -563,7 +634,6 @@
         goTrackBtn.hidden = true;
       }
 
-      // Fuerza que el tablero vuelva a recargar la próxima vez que se abra
       boardLoadedOnce = false;
       confirmScreen.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
@@ -789,18 +859,11 @@
 
     try {
       const url = `${APPS_SCRIPT_URL}?action=public&_t=${Date.now()}`;
-      const response = await fetch(url, { method: 'GET' });
-      const rawText = await response.text();
-      let data;
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        throw new Error('La respuesta del servidor no es válida. Asegúrate de publicar una Nueva versión en Apps Script.');
-      }
-
-      if (!response.ok || !data.ok) {
-        throw new Error(data.error || 'No se pudo cargar el tablero.');
-      }
+      const data = await fetchJsonOrThrow(
+        url,
+        { method: 'GET' },
+        'La respuesta del servidor no es válida. Asegúrate de publicar una Nueva versión en Apps Script.'
+      );
 
       publicItems = Array.isArray(data.items) ? data.items : [];
       boardLoadedOnce = true;
@@ -841,18 +904,11 @@
 
     try {
       const url = `${APPS_SCRIPT_URL}?action=lookup&id=${encodeURIComponent(raw)}&_t=${Date.now()}`;
-      const response = await fetch(url, { method: 'GET' });
-      const rawText = await response.text();
-      let data;
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        throw new Error('La respuesta del servidor no es válida. Asegúrate de publicar una Nueva versión en Apps Script.');
-      }
-
-      if (!response.ok || !data.ok) {
-        throw new Error(data.error || 'Error al consultar la referencia.');
-      }
+      const data = await fetchJsonOrThrow(
+        url,
+        { method: 'GET' },
+        'La respuesta del servidor no es válida. Asegúrate de publicar una Nueva versión en Apps Script.'
+      );
 
       if (!data.found || !data.item) {
         showLookupMsg(
@@ -903,7 +959,14 @@
   });
 
   form.addEventListener('input', (event) => {
-    if (event.target.id === 'significado-cohete' || event.target.id === 'enlace-externo') {
+    const id = event.target.id;
+    if (
+      id === 'significado-cohete' ||
+      id === 'encaje-empresa' ||
+      id === 'actividad-colaboracion' ||
+      id === 'solucion-queja' ||
+      id === 'enlace-externo'
+    ) {
       updateArchivoRequirement();
     }
   });
