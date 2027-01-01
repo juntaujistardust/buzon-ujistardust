@@ -818,7 +818,7 @@
     return cleaned.slice(0, 80) || 'archivo';
   }
 
-  const TEAM_LOGO_URL = 'logo.png';
+  const TEAM_LOGO_URL = 'logoblanco.png';
   const PDF_LOGO_MAX_PX_W = 528;
   const PDF_LOGO_MAX_PX_H = 224;
 
@@ -840,7 +840,7 @@
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('No se pudo cargar logo.png'));
+      img.onerror = () => reject(new Error('No se pudo cargar logoblanco.png'));
       img.src = url;
     });
   }
@@ -860,12 +860,7 @@
         }
       }
     } catch {
-      // Alternativa: usar el elemento <img> ya cargado en la página
-    }
-
-    const domLogo = document.querySelector('.team-logo');
-    if (domLogo && domLogo.complete && domLogo.naturalWidth > 0) {
-      return { img: domLogo, objectUrl: '' };
+      // Si logoblanco.png no está disponible, se omite el logo en el PDF
     }
     return null;
   }
@@ -890,9 +885,8 @@
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
 
-      // Fondo blanco acorde a la insignia de la cabecera para conservar los colores originales
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, width, height);
+      // Lienzo transparente para respetar el fondo sin color de logoblanco.png
+      ctx.clearRect(0, 0, width, height);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, width, height);
@@ -905,19 +899,39 @@
         return null;
       }
 
-      const rgb = new Uint8Array(width * height * 3);
-      for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
-        rgb[j] = rgba[i];
-        rgb[j + 1] = rgba[i + 1];
-        rgb[j + 2] = rgba[i + 2];
+      const pixelCount = width * height;
+      const rgb = new Uint8Array(pixelCount * 3);
+      const alpha = new Uint8Array(pixelCount);
+
+      for (let p = 0; p < pixelCount; p += 1) {
+        const i = p * 4;
+        const j = p * 3;
+        const a = rgba[i + 3];
+        alpha[p] = a;
+        if (a === 0) {
+          // Color morado de la cabecera en píxeles transparentes (evita halos y respalda visores sin SMask)
+          rgb[j] = 128;
+          rgb[j + 1] = 0;
+          rgb[j + 2] = 128;
+        } else {
+          rgb[j] = rgba[i];
+          rgb[j + 1] = rgba[i + 1];
+          rgb[j + 2] = rgba[i + 2];
+        }
       }
 
-      const compressed = await tryFlateCompress(rgb);
+      const [compressedRgb, compressedAlpha] = await Promise.all([
+        tryFlateCompress(rgb),
+        tryFlateCompress(alpha)
+      ]);
+
       return {
         width,
         height,
-        data: compressed || rgb,
-        compressed: Boolean(compressed)
+        data: compressedRgb || rgb,
+        compressed: Boolean(compressedRgb),
+        alphaData: compressedAlpha || alpha,
+        alphaCompressed: Boolean(compressedAlpha)
       };
     } finally {
       if (source.objectUrl) {
@@ -957,22 +971,6 @@
 
     const fNum = (n) => n.toFixed(2);
 
-    const roundedRectPath = (x, rectY, w, h, r) => {
-      const k = 0.55228475 * r;
-      return [
-        `${fNum(x + r)} ${fNum(rectY)} m`,
-        `${fNum(x + w - r)} ${fNum(rectY)} l`,
-        `${fNum(x + w - r + k)} ${fNum(rectY)} ${fNum(x + w)} ${fNum(rectY + r - k)} ${fNum(x + w)} ${fNum(rectY + r)} c`,
-        `${fNum(x + w)} ${fNum(rectY + h - r)} l`,
-        `${fNum(x + w)} ${fNum(rectY + h - r + k)} ${fNum(x + w - r + k)} ${fNum(rectY + h)} ${fNum(x + w - r)} ${fNum(rectY + h)} c`,
-        `${fNum(x + r)} ${fNum(rectY + h)} l`,
-        `${fNum(x + r - k)} ${fNum(rectY + h)} ${fNum(x)} ${fNum(rectY + h - r + k)} ${fNum(x)} ${fNum(rectY + h - r)} c`,
-        `${fNum(x)} ${fNum(rectY + r)} l`,
-        `${fNum(x)} ${fNum(rectY + r - k)} ${fNum(x + r - k)} ${fNum(rectY)} ${fNum(x + r)} ${fNum(rectY)} c`,
-        'h'
-      ].join(' ');
-    };
-
     const drawHeaderBar = (isFirstPage) => {
       if (isFirstPage) {
         ops.push('q');
@@ -983,22 +981,16 @@
 
         let textMaxW = contentW;
         if (hasLogo) {
-          const maxLogoH = 54;
-          const maxLogoW = 132;
-          const padX = 6;
-          const padY = 5;
+          const maxLogoH = 58;
+          const maxLogoW = 140;
           const scale = Math.min(maxLogoW / logoImg.width, maxLogoH / logoImg.height);
           const drawW = logoImg.width * scale;
           const drawH = logoImg.height * scale;
-          const badgeW = drawW + padX * 2;
-          const badgeH = drawH + padY * 2;
-          const badgeX = pageW - marginX - badgeW;
-          const badgeY = (pageH - 86) + (86 - badgeH) / 2;
+          const logoX = pageW - marginX - drawW;
+          const logoY = (pageH - 86) + (86 - drawH) / 2;
 
-          ops.push('1 1 1 rg');
-          ops.push(`${roundedRectPath(badgeX, badgeY, badgeW, badgeH, 7)} f`);
-          ops.push(`q ${fNum(drawW)} 0 0 ${fNum(drawH)} ${fNum(badgeX + padX)} ${fNum(badgeY + padY)} cm /Im1 Do Q`);
-          textMaxW = badgeX - marginX - 16;
+          ops.push(`q ${fNum(drawW)} 0 0 ${fNum(drawH)} ${fNum(logoX)} ${fNum(logoY)} cm /Im1 Do Q`);
+          textMaxW = logoX - marginX - 16;
         }
 
         const titleLines = wrapPdfText(receipt.title, textMaxW, 17, 'F2');
@@ -1031,22 +1023,16 @@
 
         let headerTextMaxW = contentW;
         if (hasLogo) {
-          const maxMiniH = 22;
-          const maxMiniW = 84;
-          const padX = 4;
-          const padY = 3;
+          const maxMiniH = 24;
+          const maxMiniW = 88;
           const scale = Math.min(maxMiniW / logoImg.width, maxMiniH / logoImg.height);
           const drawW = logoImg.width * scale;
           const drawH = logoImg.height * scale;
-          const badgeW = drawW + padX * 2;
-          const badgeH = drawH + padY * 2;
-          const badgeX = pageW - marginX - badgeW;
-          const badgeY = (pageH - 36) + (36 - badgeH) / 2;
+          const logoX = pageW - marginX - drawW;
+          const logoY = (pageH - 36) + (36 - drawH) / 2;
 
-          ops.push('1 1 1 rg');
-          ops.push(`${roundedRectPath(badgeX, badgeY, badgeW, badgeH, 4)} f`);
-          ops.push(`q ${fNum(drawW)} 0 0 ${fNum(drawH)} ${fNum(badgeX + padX)} ${fNum(badgeY + padY)} cm /Im1 Do Q`);
-          headerTextMaxW = badgeX - marginX - 12;
+          ops.push(`q ${fNum(drawW)} 0 0 ${fNum(drawH)} ${fNum(logoX)} ${fNum(logoY)} cm /Im1 Do Q`);
+          headerTextMaxW = logoX - marginX - 12;
         }
 
         const miniTitle = wrapPdfText(`${receipt.title} · ${receipt.id}`, headerTextMaxW, 10, 'F2')[0];
@@ -1256,7 +1242,7 @@
     });
 
     // Empaquetado binario PDF 1.4 exacto
-    // Obj 1: Catalog, 2: Pages, 3: F1 Helvetica, 4: F2 Helvetica-Bold, 5: F3 Courier, (6: Im1 si hay logo)
+    // Obj 1: Catalog, 2: Pages, 3: F1 Helvetica, 4: F2 Helvetica-Bold, 5: F3 Courier, (6: SMask y 7: Im1 si hay logo)
     const objBodies = [
       null, // índice 0 reservado
       asciiBytes('<< /Type /Catalog /Pages 2 0 R >>'),
@@ -1268,11 +1254,28 @@
 
     let imageResPart = '';
     if (hasLogo) {
+      let smaskRefPart = '';
+      if (logoImg.alphaData) {
+        const smaskObjId = objBodies.length;
+        const smaskFilterPart = logoImg.alphaCompressed ? '/Filter /FlateDecode ' : '';
+        const smaskHeader =
+          `<< /Type /XObject /Subtype /Image /Width ${logoImg.width} /Height ${logoImg.height} ` +
+          `/ColorSpace /DeviceGray /BitsPerComponent 8 ${smaskFilterPart}/Length ${logoImg.alphaData.length} >>\nstream\n`;
+        objBodies.push(
+          concatUint8Arrays([
+            asciiBytes(smaskHeader),
+            logoImg.alphaData,
+            asciiBytes('\nendstream')
+          ])
+        );
+        smaskRefPart = `/SMask ${smaskObjId} 0 R `;
+      }
+
       const imgObjId = objBodies.length;
       const filterPart = logoImg.compressed ? '/Filter /FlateDecode ' : '';
       const imgHeader =
         `<< /Type /XObject /Subtype /Image /Width ${logoImg.width} /Height ${logoImg.height} ` +
-        `/ColorSpace /DeviceRGB /BitsPerComponent 8 ${filterPart}/Length ${logoImg.data.length} >>\nstream\n`;
+        `/ColorSpace /DeviceRGB /BitsPerComponent 8 ${smaskRefPart}${filterPart}/Length ${logoImg.data.length} >>\nstream\n`;
       objBodies.push(
         concatUint8Arrays([
           asciiBytes(imgHeader),
